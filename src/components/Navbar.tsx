@@ -6,7 +6,6 @@ import { useSettings } from '@/context/SettingsContext';
 import { supabase } from '@/lib/supabase';
 import type { Game } from '@/types';
 import { getImageFallback } from '@/lib/utils';
-import SiteNavigation from '@/components/SiteNavigation';
 
 interface NavbarProps {
   onMenuClick: () => void;
@@ -135,8 +134,6 @@ export default function Navbar({ onMenuClick }: NavbarProps) {
             </div>
           )}
         </Link>
-
-        <SiteNavigation />
 
         {/* Search bar - center/flexible */}
         <form onSubmit={handleSearch} className="ml-auto hidden flex-1 max-w-xs sm:block md:flex md:max-w-sm">

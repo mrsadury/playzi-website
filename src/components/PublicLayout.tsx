@@ -5,6 +5,7 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import CategorySidebar from './CategorySidebar';
 import SitePopup from './SitePopup';
+import SiteNavigation from './SiteNavigation';
 import { useSettings } from '@/context/SettingsContext';
 import { useAuth } from '@/context/AuthContext';
 
@@ -38,7 +39,8 @@ export default function PublicLayout() {
     <div className="flex min-h-screen flex-col bg-dark-bg">
       <Navbar onMenuClick={openSidebar} />
       <CategorySidebar open={sidebarOpen} onClose={closeSidebar} />
-      <main className="flex-1 pb-24 lg:pb-0">
+      <SiteNavigation />
+      <main className="flex-1 pb-24">
         <Outlet />
       </main>
       <Footer footerText={settings?.footer_text} />
