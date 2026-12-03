@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { User, Mail, Calendar, Edit3, Gamepad2, Eye, Trophy } from 'lucide-react';
+import { User, Mail, Calendar, Edit3, Gamepad2, Eye, Trophy, Swords } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { formatDate, formatNumber } from '@/lib/utils';
 import WalletSection from '@/components/WalletSection';
+import MyTournaments from '@/components/MyTournaments';
 
 interface UserStats {
   totalViews: number;
@@ -83,6 +84,14 @@ export default function ProfilePage() {
       </div>
 
       <div className="mb-6"><WalletSection /></div>
+
+      {/* My Tournaments (Events) */}
+      <div className="mb-6">
+        <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-surface-light">
+          <Swords className="h-5 w-5 text-aqua" /> My Tournaments
+        </h2>
+        <MyTournaments />
+      </div>
 
       {/* Stats */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">

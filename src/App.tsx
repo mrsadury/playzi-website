@@ -8,6 +8,8 @@ import AdminRoute from '@/components/AdminRoute';
 import AdminLayout from '@/components/AdminLayout';
 
 import HomePage from '@/pages/HomePage';
+import ArenaPage from '@/pages/ArenaPage';
+import GameTournamentPage from '@/pages/GameTournamentPage';
 import GamesPage from '@/pages/GamesPage';
 import CategoryPage from '@/pages/CategoryPage';
 import CategoriesPage from '@/pages/CategoriesPage';
@@ -37,6 +39,7 @@ import AdminUsers from '@/pages/admin/AdminUsers';
 import AdminPages from '@/pages/admin/AdminPages';
 import AdminNews from '@/pages/admin/AdminNews';
 import AdminWallet from '@/pages/admin/AdminWallet';
+import AdminArena from '@/pages/admin/AdminArena';
 import CustomPageView from '@/pages/CustomPageView';
 import NewsDetailPage from '@/pages/NewsDetailPage';
 
@@ -58,6 +61,8 @@ export default function App() {
                 <Route path="/popular" element={<PopularPage />} />
                 <Route path="/new" element={<NewGamesPage />} />
                 <Route path="/leaderboard" element={<LeaderboardPage />} />
+                <Route path="/arena" element={<ArenaPage />} />
+                <Route path="/arena/:slug" element={<GameTournamentPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/profile/edit" element={<ProfileEditPage />} />
                 <Route path="/favorites" element={<FavoritesPage />} />
@@ -82,6 +87,7 @@ export default function App() {
               <Route path="/admin/pages" element={<AdminRoute><AdminLayout><AdminPages /></AdminLayout></AdminRoute>} />
               <Route path="/admin/news" element={<AdminRoute><AdminLayout><AdminNews /></AdminLayout></AdminRoute>} />
               <Route path="/admin/wallet" element={<AdminRoute><AdminLayout><AdminWallet /></AdminLayout></AdminRoute>} />
+              <Route path="/admin/arena" element={<AdminRoute><AdminLayout><AdminArena /></AdminLayout></AdminRoute>} />
 
               <Route path="*" element={<NotFoundPage />} />
             </Routes>

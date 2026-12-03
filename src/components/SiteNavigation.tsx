@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 const navigationItems = [
   { to: '/', label: 'Home', icon: Home },
   { to: '/games', label: 'Games', icon: Gamepad2 },
-  { to: '/leaderboard', label: 'Arena', icon: Swords },
+  { to: '/arena', label: 'Arena', icon: Swords },
   { to: '/profile#wallet', label: 'Wallet', icon: WalletIcon },
   { to: '/profile', label: 'Events', icon: CalendarDays },
 ];

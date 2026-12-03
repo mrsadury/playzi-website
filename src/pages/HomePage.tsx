@@ -8,6 +8,7 @@ import GameGrid from '@/components/GameGrid';
 import SectionHeader from '@/components/SectionHeader';
 import CategoryCard from '@/components/CategoryCard';
 import NewsCard from '@/components/NewsCard';
+import EsportsSection from '@/components/EsportsSection';
 import { HeroSkeleton, GameGridSkeleton } from '@/components/Skeletons';
 import { EmptyState } from '@/components/States';
 
@@ -118,6 +119,9 @@ export default function HomePage() {
           <GameGrid games={popularGames.slice(0, 10)} columns={5} />
         </section>
       )}
+
+      {/* E-Sports Tournaments */}
+      <EsportsSection />
 
       {/* New Games */}
       {newGames.length > 0 && (
