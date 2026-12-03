@@ -21,6 +21,7 @@ import LeaderboardPage from '@/pages/LeaderboardPage';
 import LoginPage from '@/pages/LoginPage';
 import SignupPage from '@/pages/SignupPage';
 import ProfilePage from '@/pages/ProfilePage';
+import EventsPage from '@/pages/EventsPage';
 import ProfileEditPage from '@/pages/ProfileEditPage';
 import FavoritesPage from '@/pages/FavoritesPage';
 import NotFoundPage from '@/pages/NotFoundPage';
@@ -64,6 +65,7 @@ export default function App() {
                 <Route path="/arena" element={<ArenaPage />} />
                 <Route path="/arena/:slug" element={<GameTournamentPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
+                <Route path="/events" element={<EventsPage />} />
                 <Route path="/profile/edit" element={<ProfileEditPage />} />
                 <Route path="/favorites" element={<FavoritesPage />} />
                 <Route path="/maintenance" element={<MaintenancePage />} />

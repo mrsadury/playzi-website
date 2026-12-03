@@ -6,7 +6,7 @@ const navigationItems = [
   { to: '/games', label: 'Games', icon: Gamepad2 },
   { to: '/arena', label: 'Arena', icon: Swords },
   { to: '/profile#wallet', label: 'Wallet', icon: WalletIcon },
-  { to: '/profile', label: 'Events', icon: CalendarDays },
+  { to: '/events', label: 'Events', icon: CalendarDays },
 ];
 
 function isActivePath(pathname: string, hash: string, to: string) {

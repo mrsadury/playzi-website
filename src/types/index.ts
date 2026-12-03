@@ -104,6 +104,7 @@ export interface SiteSettings {
   maintenance_enabled: boolean;
   maintenance_message: string | null;
   maintenance_title: string | null;
+  events_embed_url: string | null;
 }
 
 export interface GameWithCategory extends Game {

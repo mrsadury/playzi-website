@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Save, AlertCircle, Image, Search, Bell, Globe, Wrench } from 'lucide-react';
+import { Save, AlertCircle, Image, Search, Bell, Globe, Wrench, CalendarDays } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { useSettings } from '@/context/SettingsContext';
@@ -61,6 +61,7 @@ export default function AdminSettings() {
       maintenance_enabled: !!form.maintenance_enabled,
       maintenance_message: (form.maintenance_message || '').trim() || null,
       maintenance_title: (form.maintenance_title || '').trim() || null,
+      events_embed_url: (form.events_embed_url || '').trim() || null,
     };
 
     const { error: err } = await supabase.from('site_settings').update(payload).eq('id', settings.id);
@@ -266,6 +267,20 @@ export default function AdminSettings() {
               <label className="mb-1.5 block text-sm font-medium text-surface-light">Maintenance Message</label>
               <textarea value={form.maintenance_message || ''} onChange={(e) => set('maintenance_message', e.target.value)} rows={2} className="input-field resize-none" placeholder="We are performing maintenance. We will be back shortly." />
             </div>
+          </div>
+        </div>
+
+        {/* Events Section */}
+        <div className="admin-card p-6">
+          <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-surface-light">
+            <CalendarDays className="h-5 w-5 text-aqua" /> Events Page
+          </h2>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-surface-light">Events Website URL</label>
+            <input type="url" value={form.events_embed_url || ''} onChange={(e) => set('events_embed_url', e.target.value)} placeholder="https://your-events-site.com" className="input-field" />
+            <p className="mt-1 text-xs text-surface-light/50">
+              The Events page will display this website inside PLAYZI. The address is never shown to visitors. Leave empty to show a "coming soon" page instead.
+            </p>
           </div>
         </div>
 
