@@ -5,9 +5,8 @@ import {
   ShieldCheck, Wallet as WalletIcon, AlertTriangle, CheckCircle2, Loader2,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import type { Game } from '@/types';
 import type {
-  Tournament, TournamentFormField, TournamentRegistration,
+  Tournament, TournamentFormField, TournamentGame,
 } from '@/types/tournaments';
 import {
   formatTournamentMoney, getTournamentStatus, tournamentStatusLabel, formatTournamentDate,
@@ -16,7 +15,6 @@ import { useAuth } from '@/context/AuthContext';
 import { useWallet } from '@/context/WalletContext';
 import { useToast } from '@/context/ToastContext';
 import Modal from '@/components/Modal';
-import ConfirmDialog from '@/components/ConfirmDialog';
 
 const FRIENDLY_ERRORS: Record<string, string> = {
   'Authentication required': 'Please sign in to join tournaments.',
@@ -46,7 +44,7 @@ export default function GameTournamentPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [game, setGame] = useState<Game | null>(null);
+  const [game, setGame] = useState<TournamentGame | null>(null);
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
   const [flowTournament, setFlowTournament] = useState<Tournament | null>(null);
@@ -60,16 +58,17 @@ export default function GameTournamentPage() {
   const fetchData = useCallback(async () => {
     if (!slug) return;
     setLoading(true);
-    const { data: gameData } = await supabase.from('games').select('*').eq('slug', slug).maybeSingle();
+    const { data: gameData } = await supabase.from('tournament_games').select('*').eq('slug', slug).maybeSingle();
     if (!gameData) {
       setGame(null);
       setLoading(false);
       return;
     }
+    const tournamentGame = gameData as TournamentGame;
     const { data: tournamentsData } = await supabase
       .from('tournaments')
       .select('*')
-      .eq('game_id', (gameData as Game).id)
+      .eq('tournament_game_id', tournamentGame.id)
       .in('status', ['upcoming', 'registration_open', 'full', 'ongoing', 'completed'])
       .order('tournament_at', { ascending: true, nullsFirst: false });
     const list = (tournamentsData as Tournament[]) || [];
@@ -82,7 +81,7 @@ export default function GameTournamentPage() {
       );
       list.forEach((t) => { t.joined_players = countMap.get(t.id) ?? 0; });
     }
-    setGame(gameData as Game);
+    setGame(tournamentGame);
     setTournaments(list);
     setLoading(false);
   }, [slug]);
@@ -197,11 +196,7 @@ export default function GameTournamentPage() {
 
       <div className="card mb-8 overflow-hidden">
         <div className="relative h-44 sm:h-60">
-          {game.thumbnail ? (
-            <img src={game.thumbnail} alt={game.title} className="h-full w-full object-cover" />
-          ) : (
-            <div className="h-full w-full bg-gradient-to-br from-aqua/20 via-dark-card to-dark-bg" />
-          )}
+          <img src={game.poster_url} alt={game.title} className="h-full w-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-dark-card via-dark-card/40 to-transparent" />
           <div className="absolute bottom-0 left-0 flex items-end gap-4 p-5">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-aqua text-dark-bg shadow-glow-sm">
@@ -227,7 +222,6 @@ export default function GameTournamentPage() {
             const status = getTournamentStatus(tournament);
             const joined = tournament.joined_players ?? 0;
             const joinedPct = Math.min(100, Math.round((joined / tournament.max_players) * 100));
-            const isJoined = false; // could fetch own registration; Join button gates server-side anyway
             return (
               <div key={tournament.id} className="card overflow-hidden">
                 {tournament.banner_url && (
@@ -278,10 +272,10 @@ export default function GameTournamentPage() {
                     <div className="flex shrink-0 flex-col items-stretch gap-2 sm:w-44">
                       <button
                         onClick={() => startJoin(tournament)}
-                        disabled={status !== 'registration_open' || isJoined}
+                        disabled={status !== 'registration_open'}
                         className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        {isJoined ? 'Registered' : 'Join'}
+                        Join
                       </button>
                       {status === 'upcoming' && <p className="text-center text-xs text-surface-light/40">Opens soon</p>}
                       {status === 'full' && <p className="text-center text-xs text-gold/80">All slots taken</p>}

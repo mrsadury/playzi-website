@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Swords, Plus, Trash2, Power, Pencil, ListChecks, DoorOpen, Users, Ban, Trophy, Loader2 } from 'lucide-react';
+import { Swords, Plus, Trash2, Power, Pencil, ListChecks, DoorOpen, Users, Ban, Trophy, Loader2, Download } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import type { Game } from '@/types';
 import type {
   Tournament, TournamentFormField, TournamentFormFieldType,
   TournamentGame, TournamentRegistration,
@@ -21,6 +20,9 @@ const STATUS_OPTIONS: { value: Tournament['status']; label: string }[] = [
 
 const FIELD_TYPES: TournamentFormFieldType[] = ['text', 'textarea', 'number', 'select', 'checkbox'];
 
+function slugify(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+}
 function toLocalInput(value: string | null): string {
   if (!value) return '';
   const d = new Date(value);
@@ -42,17 +44,32 @@ async function uploadTournamentImage(file: File, folder: string): Promise<string
   return data.publicUrl;
 }
 
+function downloadJson(filename: string, payload: unknown) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+interface ParticipantRow extends Omit<TournamentRegistration, 'profiles'> {
+  profiles?: { username?: string } | null;
+  tournament_results?: { rank: number; prize_amount: number | string; published: boolean; prize_paid: boolean }[] | null;
+}
+
 export default function AdminArena() {
   const { showToast } = useToast();
 
   const [tGames, setTGames] = useState<TournamentGame[]>([]);
-  const [availableGames, setAvailableGames] = useState<Game[]>([]);
   const [selectedGameId, setSelectedGameId] = useState<string>('');
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [loading, setLoading] = useState(true);
+  const [newTitle, setNewTitle] = useState('');
   const [newPoster, setNewPoster] = useState<File | null>(null);
-  const [newGameId, setNewGameId] = useState('');
   const [adding, setAdding] = useState(false);
+  const posterInputRef = useRef<HTMLInputElement>(null);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editing, setEditing] = useState<Record<string, unknown>>({});
@@ -62,32 +79,29 @@ export default function AdminArena() {
   const [fieldsFor, setFieldsFor] = useState<Tournament | null>(null);
   const [fields, setFields] = useState<TournamentFormField[]>([]);
   const [participantsFor, setParticipantsFor] = useState<Tournament | null>(null);
-  const [participants, setParticipants] = useState<TournamentRegistration[]>([]);
+  const [participants, setParticipants] = useState<ParticipantRow[]>([]);
   const [roomFor, setRoomFor] = useState<Tournament | null>(null);
   const [roomDraft, setRoomDraft] = useState({ room_id: '', room_password: '', release_at: '', instructions: '' });
-  const [resultFor, setResultFor] = useState<TournamentRegistration | null>(null);
+  const [resultFor, setResultFor] = useState<ParticipantRow | null>(null);
   const [resultDraft, setResultDraft] = useState({ rank: 1, prize_amount: 0, notes: '', published: true });
   const [cancelFor, setCancelFor] = useState<Tournament | null>(null);
   const [removeGame, setRemoveGame] = useState<TournamentGame | null>(null);
 
-  const posterInputRef = useRef<HTMLInputElement>(null);
-
   const loadGames = useCallback(async () => {
     setLoading(true);
-    const [tgRes, allGamesRes] = await Promise.all([
-      supabase.from('tournament_games').select('*, games(*)').order('sort_order', { ascending: true }),
-      supabase.from('games').select('*').eq('published', true).order('title', { ascending: true }),
-    ]);
-    const tList = (tgRes.data as TournamentGame[]) || [];
-    setTGames(tList);
-    const used = new Set(tList.map((t) => t.game_id));
-    setAvailableGames(((allGamesRes.data as Game[]) || []).filter((g) => !used.has(g.id)));
+    const { data } = await supabase
+      .from('tournament_games')
+      .select('*')
+      .order('sort_order', { ascending: true });
+    const list = (data as TournamentGame[]) || [];
+    setTGames(list);
+    if (!selectedGameId && list.length > 0) setSelectedGameId(list[0].id);
     setLoading(false);
-  }, []);
+  }, [selectedGameId]);
 
   const loadTournaments = useCallback(async () => {
     let query = supabase.from('tournaments').select('*').order('created_at', { ascending: false });
-    if (selectedGameId) query = query.eq('game_id', selectedGameId);
+    if (selectedGameId) query = query.eq('tournament_game_id', selectedGameId);
     const { data } = await query;
     const list = (data as Tournament[]) || [];
     if (list.length > 0) {
@@ -98,21 +112,23 @@ export default function AdminArena() {
     setTournaments(list);
   }, [selectedGameId]);
 
-  useEffect(() => { loadGames(); }, [loadGames]);
+  useEffect(() => { loadGames(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, []);
   useEffect(() => { loadTournaments(); }, [loadTournaments]);
 
   const addTournamentGame = async () => {
-    if (!newGameId) { showToast('Select a game first', 'error'); return; }
-    if (!newPoster) { showToast('A 9:16 poster image is required', 'error'); return; }
+    if (!newTitle.trim()) { showToast('Enter the game name', 'error'); return; }
+    if (!newPoster) { showToast('A poster image is required', 'error'); return; }
     setAdding(true);
     try {
+      const baseSlug = slugify(newTitle);
+      const slug = baseSlug || `game-${Date.now()}`;
       const posterUrl = await uploadTournamentImage(newPoster, 'posters');
       const { error } = await supabase.from('tournament_games').insert({
-        game_id: newGameId, poster_url: posterUrl, enabled: true, sort_order: tGames.length,
+        title: newTitle.trim(), slug, poster_url: posterUrl, game_id: null, enabled: true, sort_order: tGames.length,
       });
       if (error) throw error;
       showToast('Tournament game added', 'success');
-      setNewGameId(''); setNewPoster(null);
+      setNewTitle(''); setNewPoster(null);
       if (posterInputRef.current) posterInputRef.current.value = '';
       loadGames();
     } catch (err) {
@@ -131,13 +147,13 @@ export default function AdminArena() {
     if (!removeGame) return;
     const { error } = await supabase.from('tournament_games').delete().eq('id', removeGame.id);
     setRemoveGame(null);
-    if (error) showToast('Failed to remove — tournaments may still reference this game', 'error');
-    else { showToast('Tournament game removed', 'success'); loadGames(); }
+    if (error) showToast('Failed to remove — tournaments still reference this game', 'error');
+    else { showToast('Tournament game removed', 'success'); if (selectedGameId === removeGame.id) setSelectedGameId(''); loadGames(); }
   };
 
   const openCreate = () => {
     setEditing({
-      game_id: selectedGameId || tGames[0]?.game_id || '',
+      tournament_game_id: selectedGameId || tGames[0]?.id || '',
       title: '', slug: '', description: '', rules: '', prize_pool: 0, entry_fee: 0,
       game_mode: 'Solo', max_players: 16, status: 'upcoming',
       registration_start: '', registration_end: '', tournament_at: '', expires_at: '',
@@ -147,31 +163,37 @@ export default function AdminArena() {
   };
 
   const openEdit = (t: Tournament) => {
-    setEditing({ ...t, registration_start: toLocalInput(t.registration_start), registration_end: toLocalInput(t.registration_end), tournament_at: toLocalInput(t.tournament_at), expires_at: toLocalInput(t.expires_at) });
+    setEditing({
+      ...t,
+      registration_start: toLocalInput(t.registration_start),
+      registration_end: toLocalInput(t.registration_end),
+      tournament_at: toLocalInput(t.tournament_at),
+      expires_at: toLocalInput(t.expires_at),
+    });
     setBannerFile(null);
     setEditOpen(true);
   };
 
   const saveTournament = async () => {
-    if (!editing.title?.trim()) { showToast('Title is required', 'error'); return; }
+    if (!editing.title || !String(editing.title).trim()) { showToast('Title is required', 'error'); return; }
+    if (!editing.tournament_game_id) { showToast('Select the tournament game', 'error'); return; }
     setSavingTournament(true);
     try {
       const values: Record<string, unknown> = {
-        game_id: editing.game_id,
-        title: editing.title.trim(),
-        slug: (editing.slug?.trim() || editing.title.trim())
-          .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || `tournament-${Date.now()}`,
-        description: editing.description || '',
-        rules: editing.rules || '',
+        tournament_game_id: editing.tournament_game_id,
+        title: String(editing.title).trim(),
+        slug: slugify(String(editing.slug || editing.title)) || `tournament-${Date.now()}`,
+        description: String(editing.description || ''),
+        rules: String(editing.rules || ''),
         prize_pool: Number(editing.prize_pool) || 0,
         entry_fee: Number(editing.entry_fee) || 0,
-        game_mode: editing.game_mode || 'Solo',
+        game_mode: String(editing.game_mode || 'Solo'),
         max_players: Number(editing.max_players) || 16,
-        status: editing.status || 'upcoming',
-        registration_start: fromLocalInput((editing.registration_start as string) || ''),
-        registration_end: fromLocalInput((editing.registration_end as string) || ''),
-        tournament_at: fromLocalInput((editing.tournament_at as string) || ''),
-        expires_at: fromLocalInput((editing.expires_at as string) || ''),
+        status: String(editing.status || 'upcoming'),
+        registration_start: fromLocalInput(String(editing.registration_start || '')),
+        registration_end: fromLocalInput(String(editing.registration_end || '')),
+        tournament_at: fromLocalInput(String(editing.tournament_at || '')),
+        expires_at: fromLocalInput(String(editing.expires_at || '')),
       };
       if (bannerFile) values.banner_url = await uploadTournamentImage(bannerFile, 'banners');
       let error;
@@ -278,17 +300,37 @@ export default function AdminArena() {
       .select('*, profiles(username), tournament_results(rank, prize_amount, published, prize_paid)')
       .eq('tournament_id', t.id)
       .order('joined_at', { ascending: true });
-    setParticipants((data as unknown as TournamentRegistration[]) || []);
+    setParticipants((data as unknown as ParticipantRow[]) || []);
   };
 
-  const refundParticipant = async (reg: TournamentRegistration) => {
+  const exportParticipants = () => {
+    if (!participantsFor) return;
+    const payload = participants.map((reg) => ({
+      confirmation_code: reg.confirmation_code,
+      username: reg.profiles?.username || null,
+      status: reg.status,
+      payment_amount: Number(reg.payment_amount),
+      joined_at: reg.joined_at,
+      form_responses: reg.form_data,
+      result: reg.tournament_results?.[0]
+        ? { rank: reg.tournament_results[0].rank, prize_amount: Number(reg.tournament_results[0].prize_amount), published: reg.tournament_results[0].published, prize_paid: reg.tournament_results[0].prize_paid }
+        : null,
+    }));
+    downloadJson(
+      `participants-${participantsFor.slug || participantsFor.id}.json`,
+      { tournament: { title: participantsFor.title, slug: participantsFor.slug, exported_at: new Date().toISOString() }, participants: payload },
+    );
+    showToast('Participants exported as JSON', 'success');
+  };
+
+  const refundParticipant = async (reg: ParticipantRow) => {
     const { error } = await supabase.rpc('refund_tournament_registration', { p_registration_id: reg.id });
     if (error) showToast(error.message, 'error');
     else { showToast('Registration cancelled and entry fee refunded', 'success'); if (participantsFor) openParticipants(participantsFor); loadTournaments(); }
   };
 
-  const openResult = (reg: TournamentRegistration) => {
-    const existing = (reg as unknown as { tournament_results?: { rank: number; prize_amount: number; notes: string; published: boolean } }).tournament_results;
+  const openResult = (reg: ParticipantRow) => {
+    const existing = reg.tournament_results?.[0];
     setResultDraft(existing
       ? { rank: existing.rank, prize_amount: Number(existing.prize_amount), notes: '', published: existing.published }
       : { rank: 1, prize_amount: 0, notes: '', published: true });
@@ -316,13 +358,13 @@ export default function AdminArena() {
     else { showToast('Tournament cancelled — all entries refunded', 'success'); loadTournaments(); }
   };
 
-  const selectedGame = tGames.find((g) => g.game_id === selectedGameId);
+  const selectedGame = tGames.find((g) => g.id === selectedGameId);
 
   return (
     <div>
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-surface-light">Arena — Tournaments</h1>
-        <p className="text-sm text-surface-light/50">Manage tournament games, tournaments, forms, participants and results</p>
+        <p className="text-sm text-surface-light/50">Add tournament games, create tournaments, manage participants and results</p>
       </div>
 
       {/* Tournament games */}
@@ -335,12 +377,12 @@ export default function AdminArena() {
             {tGames.map((tg) => (
               <button
                 key={tg.id}
-                onClick={() => setSelectedGameId(selectedGameId === tg.game_id ? '' : tg.game_id)}
-                className={`flex items-center gap-3 rounded-card border p-3 text-left transition-all ${selectedGameId === tg.game_id ? 'border-aqua bg-aqua/10' : 'border-dark-border hover:border-aqua/40'}`}
+                onClick={() => setSelectedGameId(tg.id)}
+                className={`flex items-center gap-3 rounded-card border p-3 text-left transition-all ${selectedGameId === tg.id ? 'border-aqua bg-aqua/10' : 'border-dark-border hover:border-aqua/40'}`}
               >
                 <img src={tg.poster_url} alt="" className="h-16 w-10 shrink-0 rounded object-cover" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-surface-light">{tg.games?.title || 'Game'}</p>
+                  <p className="truncate text-sm font-medium text-surface-light">{tg.title}</p>
                   <p className={`text-xs font-medium ${tg.enabled ? 'text-aqua' : 'text-surface-light/40'}`}>{tg.enabled ? 'Enabled' : 'Disabled'}</p>
                 </div>
                 <span onClick={(e) => { e.stopPropagation(); toggleGame(tg); }} className="rounded-btn p-2 text-surface-light/60 hover:bg-dark-hover hover:text-surface-light" title={tg.enabled ? 'Disable' : 'Enable'}>
@@ -355,21 +397,18 @@ export default function AdminArena() {
           </div>
         )}
 
-        {/* Add game */}
+        {/* Add game: name + image */}
         <div className="mt-4 flex flex-col gap-2 border-t border-dark-border pt-4 sm:flex-row sm:items-end">
           <div className="flex-1">
-            <label className="mb-1 block text-xs font-medium text-surface-light/60">Game</label>
-            <select className="input-field" value={newGameId} onChange={(e) => setNewGameId(e.target.value)}>
-              <option value="">Select a game…</option>
-              {availableGames.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
-            </select>
+            <label className="mb-1 block text-xs font-medium text-surface-light/60">Game name</label>
+            <input className="input-field" placeholder="e.g. Free Fire Friday" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
           </div>
           <div className="flex-1">
-            <label className="mb-1 block text-xs font-medium text-surface-light/60">9:16 poster (required)</label>
+            <label className="mb-1 block text-xs font-medium text-surface-light/60">Poster image (required)</label>
             <input ref={posterInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setNewPoster(e.target.files?.[0] || null)} className="input-field file:mr-3 file:rounded file:border-0 file:bg-aqua/15 file:px-2 file:py-1 file:text-xs file:text-aqua" />
           </div>
           <button onClick={addTournamentGame} disabled={adding} className="btn-primary shrink-0">
-            {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add
+            {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} Add game
           </button>
         </div>
       </div>
@@ -379,12 +418,12 @@ export default function AdminArena() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-surface-light">
             <Trophy className="h-5 w-5 text-gold" />
-            Tournaments {selectedGame ? <span className="text-sm font-normal text-surface-light/50">— {selectedGame.games?.title}</span> : <span className="text-sm font-normal text-surface-light/50">— all games</span>}
+            Tournaments <span className="text-sm font-normal text-surface-light/50">— {selectedGame ? selectedGame.title : 'all games'}</span>
           </h2>
           <button onClick={openCreate} className="btn-primary"><Plus className="h-4 w-4" /> New tournament</button>
         </div>
         {tournaments.length === 0 ? (
-          <p className="py-6 text-center text-sm text-surface-light/50">No tournaments yet.</p>
+          <p className="py-6 text-center text-sm text-surface-light/50">No tournaments{selectedGame ? ` for ${selectedGame.title}` : ''} yet.</p>
         ) : (
           <div className="space-y-3">
             {tournaments.map((t) => {
@@ -424,10 +463,10 @@ export default function AdminArena() {
       <Modal open={editOpen} onClose={() => setEditOpen(false)} title={editing.id ? 'Edit tournament' : 'New tournament'} size="lg">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-surface-light/60">Game</label>
-            <select className="input-field" value={String(editing.game_id || '')} onChange={(e) => setEditing((p) => ({ ...p, game_id: e.target.value }))}>
+            <label className="mb-1 block text-xs font-medium text-surface-light/60">Tournament game</label>
+            <select className="input-field" value={String(editing.tournament_game_id || '')} onChange={(e) => setEditing((p) => ({ ...p, tournament_game_id: e.target.value }))}>
               <option value="">Select…</option>
-              {tGames.map((tg) => <option key={tg.game_id} value={tg.game_id}>{tg.games?.title}</option>)}
+              {tGames.map((tg) => <option key={tg.id} value={tg.id}>{tg.title}</option>)}
             </select>
           </div>
           <div>
@@ -480,7 +519,7 @@ export default function AdminArena() {
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-surface-light/60">Status</label>
-            <select className="input-field" value={String(editing.status || 'upcoming')} onChange={(e) => setEditing((p) => ({ ...p, status: e.target.value as Tournament['status'] }))}>
+            <select className="input-field" value={String(editing.status || 'upcoming')} onChange={(e) => setEditing((p) => ({ ...p, status: e.target.value }))}>
               {STATUS_OPTIONS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
             <p className="mt-1 text-xs text-surface-light/40">Use "Cancel" on the tournament row to cancel with automatic refunds.</p>
@@ -488,7 +527,7 @@ export default function AdminArena() {
           <div>
             <label className="mb-1 block text-xs font-medium text-surface-light/60">Banner image</label>
             <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setBannerFile(e.target.files?.[0] || null)} className="input-field file:mr-3 file:rounded file:border-0 file:bg-aqua/15 file:px-2 file:py-1 file:text-xs file:text-aqua" />
-            {editing.banner_url && !bannerFile && <img src={String(editing.banner_url)} alt="" className="mt-2 h-16 w-32 rounded object-cover" />}
+            {typeof editing.banner_url === 'string' && editing.banner_url && !bannerFile && <img src={editing.banner_url} alt="" className="mt-2 h-16 w-32 rounded object-cover" />}
           </div>
         </div>
         <div className="mt-5 flex justify-end gap-2">
@@ -503,6 +542,9 @@ export default function AdminArena() {
       {/* Form builder */}
       <Modal open={!!fieldsFor} onClose={() => setFieldsFor(null)} title={`Registration form — ${fieldsFor?.title || ''}`} size="lg">
         <div className="space-y-3">
+          {fields.length === 0 && (
+            <p className="text-sm text-surface-light/50">No fields yet. Add questions players must answer when joining.</p>
+          )}
           {fields.map((f, i) => (
             <div key={f.id} className="rounded-card border border-dark-border p-3">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -517,7 +559,7 @@ export default function AdminArena() {
                 <div>
                   <label className="mb-1 block text-xs text-surface-light/50">Type</label>
                   <select className="input-field px-2 py-1.5 text-xs" value={f.field_type} onChange={(e) => updateField(i, { field_type: e.target.value as TournamentFormFieldType })}>
-                    {FIELD_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                    {FIELD_TYPES.map((tp) => <option key={tp} value={tp}>{tp}</option>)}
                   </select>
                 </div>
                 <div>
@@ -581,18 +623,17 @@ export default function AdminArena() {
 
       {/* Participants */}
       <Modal open={!!participantsFor} onClose={() => setParticipantsFor(null)} title={`Participants — ${participantsFor?.title || ''}`} size="lg">
-        {participants.length === 0 ? (
-          <p className="py-6 text-center text-sm text-surface-light/50">No participants yet.</p>
-        ) : (
-          <div className="space-y-2">
-            {participants.map((reg) => {
-              const result = (reg as unknown as { tournament_results?: { rank: number; prize_amount: number | string; published: boolean; prize_paid: boolean } }).tournament_results;
-              const profile = reg.profiles as unknown as { username?: string } | undefined;
+        <div className="space-y-2">
+          {participants.length === 0 ? (
+            <p className="py-6 text-center text-sm text-surface-light/50">No participants yet.</p>
+          ) : (
+            participants.map((reg) => {
+              const result = reg.tournament_results?.[0];
               return (
                 <div key={reg.id} className="rounded-card border border-dark-border p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-surface-light">{profile?.username || 'User'} <span className="ml-2 font-mono text-xs text-aqua">{reg.confirmation_code}</span></p>
+                      <p className="text-sm font-semibold text-surface-light">{reg.profiles?.username || 'User'} <span className="ml-2 font-mono text-xs text-aqua">{reg.confirmation_code}</span></p>
                       <p className="text-xs text-surface-light/50">
                         ৳{formatTournamentMoney(reg.payment_amount)} paid · joined {new Date(reg.joined_at).toLocaleString()}
                       </p>
@@ -616,9 +657,14 @@ export default function AdminArena() {
                   </div>
                 </div>
               );
-            })}
-          </div>
-        )}
+            })
+          )}
+          {participants.length > 0 && (
+            <button onClick={exportParticipants} className="btn-secondary w-full mt-2">
+              <Download className="h-4 w-4" /> Export as JSON
+            </button>
+          )}
+        </div>
       </Modal>
 
       {/* Result editor */}
@@ -629,7 +675,7 @@ export default function AdminArena() {
             <input type="number" min="1" className="input-field" value={String(resultDraft.rank)} onChange={(e) => setResultDraft((p) => ({ ...p, rank: Number(e.target.value) }))} />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-surface-light/60">Prize amount (৳) — credited to the winner's wallet</label>
+            <label className="mb-1 block text-xs font-medium text-surface-light/60">Prize amount (৳) — credited to the player's wallet</label>
             <input type="number" min="0" step="0.01" className="input-field" value={String(resultDraft.prize_amount)} onChange={(e) => setResultDraft((p) => ({ ...p, prize_amount: Number(e.target.value) }))} />
           </div>
           <div>
@@ -662,7 +708,7 @@ export default function AdminArena() {
       <ConfirmDialog
         open={!!removeGame}
         title="Remove tournament game"
-        message={`Remove "${removeGame?.games?.title}" from the Arena? Its tournaments will no longer be visible to players.`}
+        message={`Remove "${removeGame?.title}" from the Arena? Its tournaments will no longer be visible to players.`}
         confirmLabel="Remove"
         danger
         onConfirm={deleteGame}

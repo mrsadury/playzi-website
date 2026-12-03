@@ -19,7 +19,7 @@ export default function EsportsSection() {
     (async () => {
       const { data } = await supabase
         .from('tournament_games')
-        .select('*, games(*)')
+        .select('*')
         .eq('enabled', true)
         .order('sort_order', { ascending: true })
         .limit(20);
@@ -85,20 +85,20 @@ export default function EsportsSection() {
           {looped.map((tg, i) => (
             <Link
               key={`${tg.id}-${i}`}
-              to="/arena"
+              to={`/arena/${tg.slug}`}
               className="group relative block w-32 shrink-0 sm:w-40 lg:w-44"
             >
               <div className="relative aspect-[9/16] overflow-hidden rounded-xl border border-dark-border bg-dark-card shadow-card transition-all duration-300 ease-smooth group-hover:border-aqua/40 group-hover:shadow-glow-sm">
                 <img
                   src={tg.poster_url}
-                  alt={tg.games?.title || 'Tournament game'}
+                  alt={tg.title || 'Tournament game'}
                   loading="lazy"
                   className="h-full w-full object-cover transition-transform duration-500 ease-smooth group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-dark-bg/90 via-transparent to-transparent" />
                 <div className="absolute inset-x-0 bottom-0 p-2.5">
                   <p className="line-clamp-2 text-xs font-semibold text-surface-light sm:text-sm">
-                    {tg.games?.title || 'Tournament game'}
+                    {tg.title || 'Tournament game'}
                   </p>
                   <p className="mt-0.5 flex items-center gap-1 text-[10px] font-medium text-aqua sm:text-xs">
                     <Trophy className="h-3 w-3" /> Join tournament

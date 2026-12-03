@@ -6,7 +6,9 @@ export type RegistrationStatus = 'registered' | 'cancelled' | 'completed' | 'win
 
 export interface TournamentGame {
   id: string;
-  game_id: string;
+  game_id: string | null;
+  title: string;
+  slug: string;
   poster_url: string;
   enabled: boolean;
   sort_order: number;
@@ -17,7 +19,8 @@ export interface TournamentGame {
 
 export interface Tournament {
   id: string;
-  game_id: string;
+  game_id: string | null;
+  tournament_game_id: string | null;
   title: string;
   slug: string;
   description: string;

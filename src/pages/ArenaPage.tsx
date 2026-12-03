@@ -14,7 +14,7 @@ export default function ArenaPage() {
     (async () => {
       const { data } = await supabase
         .from('tournament_games')
-        .select('*, games(*)')
+        .select('*')
         .eq('enabled', true)
         .order('sort_order', { ascending: true });
       setGames((data as TournamentGame[]) || []);
@@ -49,20 +49,20 @@ export default function ArenaPage() {
           {games.map((tg) => (
             <Link
               key={tg.id}
-              to={`/arena/${tg.games?.slug || ''}`}
+              to={`/arena/${tg.slug}`}
               className="group relative block overflow-hidden rounded-2xl border border-dark-border bg-dark-card shadow-card transition-all duration-300 ease-smooth hover:border-aqua/40 hover:shadow-glow-sm"
             >
               <div className="relative aspect-[9/16]">
                 <img
                   src={tg.poster_url}
-                  alt={tg.games?.title || 'Tournament game'}
+                  alt={tg.title || 'Tournament game'}
                   loading="lazy"
                   className="h-full w-full object-cover transition-transform duration-500 ease-smooth group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-dark-bg/90 via-dark-bg/10 to-transparent" />
                 <div className="absolute inset-x-0 bottom-0 p-3">
                   <p className="line-clamp-2 text-sm font-bold text-surface-light sm:text-base">
-                    {tg.games?.title || 'Tournament game'}
+                    {tg.title || 'Tournament game'}
                   </p>
                   <p className="mt-1 flex items-center gap-1 text-xs font-semibold text-aqua">
                     <Trophy className="h-3.5 w-3.5" /> View tournaments
