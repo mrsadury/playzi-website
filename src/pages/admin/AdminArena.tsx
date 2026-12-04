@@ -85,6 +85,7 @@ export default function AdminArena() {
   const [resultFor, setResultFor] = useState<ParticipantRow | null>(null);
   const [resultDraft, setResultDraft] = useState({ rank: 1, prize_amount: 0, notes: '', published: true });
   const [cancelFor, setCancelFor] = useState<Tournament | null>(null);
+  const [deleteFor, setDeleteFor] = useState<Tournament | null>(null);
   const [removeGame, setRemoveGame] = useState<TournamentGame | null>(null);
 
   const loadGames = useCallback(async () => {
@@ -100,9 +101,8 @@ export default function AdminArena() {
   }, [selectedGameId]);
 
   const loadTournaments = useCallback(async () => {
-    let query = supabase.from('tournaments').select('*').order('created_at', { ascending: false });
-    if (selectedGameId) query = query.eq('tournament_game_id', selectedGameId);
-    const { data } = await query;
+    // Load ALL tournaments; filter in the UI so every tournament stays manageable
+    const { data } = await supabase.from('tournaments').select('*').order('created_at', { ascending: false });
     const list = (data as Tournament[]) || [];
     if (list.length > 0) {
       const { data: counts } = await supabase.rpc('get_tournament_joined_counts', { p_tournament_ids: list.map((t) => t.id) });
@@ -110,7 +110,7 @@ export default function AdminArena() {
       list.forEach((t) => { t.joined_players = map.get(t.id) ?? 0; });
     }
     setTournaments(list);
-  }, [selectedGameId]);
+  }, []);
 
   useEffect(() => { loadGames(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, []);
   useEffect(() => { loadTournaments(); }, [loadTournaments]);
@@ -358,6 +358,23 @@ export default function AdminArena() {
     else { showToast('Tournament cancelled — all entries refunded', 'success'); loadTournaments(); }
   };
 
+  const requestDeleteTournament = (t: Tournament) => {
+    const joined = t.joined_players ?? 0;
+    if (joined > 0 || ['cancelled', 'completed'].includes(t.status)) {
+      showToast('This tournament has participant records that must be kept. Cancel it instead (participants are refunded automatically).', 'error');
+      return;
+    }
+    setDeleteFor(t);
+  };
+
+  const deleteTournament = async () => {
+    if (!deleteFor) return;
+    const { error } = await supabase.rpc('delete_tournament', { p_tournament_id: deleteFor.id });
+    setDeleteFor(null);
+    if (error) showToast(error.message, 'error');
+    else { showToast('Tournament deleted', 'success'); loadTournaments(); }
+  };
+
   const selectedGame = tGames.find((g) => g.id === selectedGameId);
 
   return (
@@ -418,10 +435,29 @@ export default function AdminArena() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-surface-light">
             <Trophy className="h-5 w-5 text-gold" />
-            Tournaments <span className="text-sm font-normal text-surface-light/50">— {selectedGame ? selectedGame.title : 'all games'}</span>
+            Tournaments ({tournaments.length})
           </h2>
           <button onClick={openCreate} className="btn-primary"><Plus className="h-4 w-4" /> New tournament</button>
         </div>
+        {tGames.length > 0 && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <button
+              onClick={() => setSelectedGameId('')}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-all ${selectedGameId === '' ? 'bg-aqua text-dark-bg' : 'bg-dark-hover text-surface-light/60 hover:text-surface-light'}`}
+            >
+              All games
+            </button>
+            {tGames.map((tg) => (
+              <button
+                key={tg.id}
+                onClick={() => setSelectedGameId(tg.id)}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-all ${selectedGameId === tg.id ? 'bg-aqua text-dark-bg' : 'bg-dark-hover text-surface-light/60 hover:text-surface-light'}`}
+              >
+                {tg.title}
+              </button>
+            ))}
+          </div>
+        )}
         {tournaments.length === 0 ? (
           <p className="py-6 text-center text-sm text-surface-light/50">No tournaments{selectedGame ? ` for ${selectedGame.title}` : ''} yet.</p>
         ) : (
@@ -429,13 +465,15 @@ export default function AdminArena() {
             {tournaments.map((t) => {
               const status = getTournamentStatus(t);
               const joined = t.joined_players ?? 0;
+              const gameTitle = tGames.find((g) => g.id === t.tournament_game_id)?.title;
               return (
                 <div key={t.id} className="rounded-card border border-dark-border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="font-semibold text-surface-light">{t.title}</p>
-                        <span className="badge bg-dark-hover text-xs text-surface-light/70">{tournamentStatusLabel(status)}</span>
+                        {gameTitle && <span className="badge bg-dark-hover text-xs text-surface-light/70">{gameTitle}</span>}
+                        <span className={`badge text-xs ${status === 'cancelled' ? 'bg-red-500/15 text-red-400' : status === 'completed' ? 'bg-emerald-500/15 text-emerald-400' : status === 'ongoing' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-aqua/10 text-aqua'}`}>{tournamentStatusLabel(status)}</span>
                         <span className="badge bg-aqua/10 text-xs text-aqua">{joined}/{t.max_players} joined</span>
                       </div>
                       <p className="mt-1 text-xs text-surface-light/50">
@@ -450,6 +488,7 @@ export default function AdminArena() {
                       {t.status !== 'cancelled' && (
                         <button onClick={() => setCancelFor(t)} className="flex items-center gap-1 rounded-btn bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/20"><Ban className="h-3.5 w-3.5" /> Cancel</button>
                       )}
+                      <button onClick={() => requestDeleteTournament(t)} className="flex items-center gap-1 rounded-btn bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-400 hover:bg-red-500/20"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
                     </div>
                   </div>
                 </div>
@@ -704,8 +743,18 @@ export default function AdminArena() {
         onCancel={() => setCancelFor(null)}
       />
 
-      {/* Remove game confirm */}
+      {/* Delete tournament confirm */}
       <ConfirmDialog
+        open={!!deleteFor}
+        title="Delete tournament"
+        message={`Permanently delete "${deleteFor?.title}"? Only tournaments with no participants can be deleted.`}
+        confirmLabel="Delete"
+        danger
+        onConfirm={deleteTournament}
+        onCancel={() => setDeleteFor(null)}
+      />
+
+      {/* Remove game confirm */}      <ConfirmDialog
         open={!!removeGame}
         title="Remove tournament game"
         message={`Remove "${removeGame?.title}" from the Arena? Its tournaments will no longer be visible to players.`}

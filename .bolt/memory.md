@@ -2,35 +2,33 @@
 
 ## Product intent & audience
 
-- Games listing/directory site with realtime search and live suggestions.
-- Broad audience including desktop, laptop, and Android/mobile users.
-- Nav includes an "Arena" destination (crossing-swords concept) — page planned but under development; currently routes to the old leaderboard destination.
+- Games listing/directory site with realtime search and live suggestions; now includes Tournament Arena (tournaments per game, participants, entry fees, prizes/refunds via wallet) and an Admin Panel for tournament management.
+- Broad audience across desktop, laptop, and Android/mobile.
 
 ## Brand personality & voice
 
 - Production-quality, visually polished — not generic/cookie-cutter.
-- Prioritizes responsive correctness across device classes.
+- Strong emphasis on data safety: participant records, payment/refund history must never be lost or bypassed with workarounds.
 
 ## Visual design & UX direction
 
-- Primary navigation is a fixed bottom glass bar rendered once from the public layout — shared across desktop, tablet, and mobile (never placed in the header).
-- Bottom nav buttons: Arena (crossing-swords icon, Lucide `Swords`) and Events (calendar icon) alongside existing items.
-- Search bar provides live game suggestions and result selection on both desktop and mobile.
-- Mobile search must support touch keyboard "search" button and match desktop suggestion flow.
-- Homepage hero/banner card uses 16:9 aspect ratio with category badge; mobile needs sufficient vertical height so badges/content aren't displaced.
-- Lucide React icons throughout; no extra UI/theme packages.
+- Fixed bottom glass nav bar rendered once from public layout; Arena (Lucide `Swords`) and Events (calendar icon) items shared across all breakpoints.
+- Search bar with live game suggestions on desktop and mobile (touch "search" key supported).
+- Homepage hero card: 16:9, category badge; mobile needs extra vertical height.
+- Admin Arena list uses quick filter chips (All games / per-game) at top; each row shows game name, live status, joined count, and actions (Edit, Form, Room, Participants, Cancel, Delete).
 
 ## Decisions, constraints & rationale
 
-- Vite + React + Tailwind CSS + Lucide React stack; `@/` path alias maps to `src/`.
-- Bottom nav is rendered once from the public layout rather than duplicated per breakpoint; earlier desktop nav-in-header placement was removed as a bug.
-- Arena label/icon changed but routes to existing leaderboard destination until dedicated page is built; Events reuses the existing profile destination/functionality (label + icon change only).
-- Mobile hero height increased (not desktop layout changes) to fix displaced category badge.
-- Build and type-check verified after nav and mobile fixes.
+- Vite + React + Tailwind + Lucide; `@/` alias → `src/`.
+- Arena routes to existing leaderboard destination until dedicated page exists; Events reuses profile destination.
+- Tournament lifecycle guards: a DB safety trigger prevents accidental status flips but was rewritten so the official Cancel operation works — Cancel auto-refunds all participants' entry fees to wallets, then marks cancelled; allowed for active/finished/completed tournaments.
+- Deletion only permitted for tournaments with zero participants ever joined; otherwise refused with guidance to Cancel — protects participant/payment history (root-cause fix, not a workaround).
+- Admin panel previously silently filtered tournaments to the first game (root cause of "only one active shown"); now loads all tournaments with filter chips.
+- Build + type-check verified after tournament fixes and after earlier nav/mobile fixes.
 
 ## Open questions & assumptions
 
-- Dedicated Arena page is pending development; destination is a temporary placeholder.
-- Assumption: other pages/components may have similar mobile-specific layout regressions — not yet audited.
-- Assumption: "realtime search" means client-side filtering; backend search API not confirmed.
-- Android testing coverage is manual; no automated mobile/device testing in place.
+- Dedicated Arena page still pending; placeholder destination.
+- "Realtime search" assumed client-side; backend search API unconfirmed.
+- Mobile layout regressions elsewhere not yet audited; Android testing is manual only.
+- Recommended lifecycle (record results via Participants → Result, then Cancel, keep as record; Delete only for empty tournaments) — user confirmation of this workflow not yet received.
