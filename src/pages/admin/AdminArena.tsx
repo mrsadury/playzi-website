@@ -82,6 +82,7 @@ export default function AdminArena() {
   const [participants, setParticipants] = useState<ParticipantRow[]>([]);
   const [roomFor, setRoomFor] = useState<Tournament | null>(null);
   const [roomDraft, setRoomDraft] = useState({ room_id: '', room_password: '', release_at: '', instructions: '' });
+  const [capacityDraft, setCapacityDraft] = useState<string>('');
   const [resultFor, setResultFor] = useState<ParticipantRow | null>(null);
   const [resultDraft, setResultDraft] = useState({ rank: 1, prize_amount: 0, notes: '', published: true });
   const [cancelFor, setCancelFor] = useState<Tournament | null>(null);
@@ -158,6 +159,7 @@ export default function AdminArena() {
       game_mode: 'Solo', max_players: 16, status: 'upcoming',
       registration_start: '', registration_end: '', tournament_at: '', expires_at: '',
     });
+    setCapacityDraft('16');
     setBannerFile(null);
     setEditOpen(true);
   };
@@ -171,6 +173,8 @@ export default function AdminArena() {
       expires_at: toLocalInput(t.expires_at),
     });
     setBannerFile(null);
+    supabase.from('tournament_capacity').select('actual_slots').eq('tournament_id', t.id).maybeSingle()
+      .then(({ data }) => setCapacityDraft(data ? String((data as { actual_slots: number }).actual_slots) : String(t.max_players)));
     setEditOpen(true);
   };
 
@@ -197,12 +201,23 @@ export default function AdminArena() {
       };
       if (bannerFile) values.banner_url = await uploadTournamentImage(bannerFile, 'banners');
       let error;
+      let tournamentId: string;
       if (editing.id) {
         ({ error } = await supabase.from('tournaments').update(values).eq('id', String(editing.id)));
+        tournamentId = String(editing.id);
       } else {
-        ({ error } = await supabase.from('tournaments').insert(values));
+        const inserted = await supabase.from('tournaments').insert(values).select('id').single();
+        ({ error } = inserted);
+        tournamentId = (inserted.data as { id: string } | null)?.id || '';
       }
       if (error) throw error;
+      const actualSlots = Number(capacityDraft);
+      if (!actualSlots || actualSlots < 1) throw new Error('Actual slots must be at least 1');
+      if (actualSlots < Number(values.max_players)) throw new Error('Actual slots cannot be lower than visible slots');
+      const { error: capError } = await supabase.from('tournament_capacity').upsert({
+        tournament_id: tournamentId, actual_slots: Math.floor(actualSlots), updated_at: new Date().toISOString(),
+      });
+      if (capError) throw capError;
       showToast(editing.id ? 'Tournament updated' : 'Tournament created', 'success');
       setEditOpen(false);
       loadTournaments();
@@ -359,9 +374,8 @@ export default function AdminArena() {
   };
 
   const requestDeleteTournament = (t: Tournament) => {
-    const joined = t.joined_players ?? 0;
-    if (joined > 0 || ['cancelled', 'completed'].includes(t.status)) {
-      showToast('This tournament has participant records that must be kept. Cancel it instead (participants are refunded automatically).', 'error');
+    if (!['completed', 'cancelled'].includes(t.status) && (t.joined_players ?? 0) > 0) {
+      showToast('Active tournaments with participants must be cancelled first — participants are refunded automatically.', 'error');
       return;
     }
     setDeleteFor(t);
@@ -466,6 +480,7 @@ export default function AdminArena() {
               const status = getTournamentStatus(t);
               const joined = t.joined_players ?? 0;
               const gameTitle = tGames.find((g) => g.id === t.tournament_game_id)?.title;
+              const capacities = (t as Tournament & { actual_slots?: number });
               return (
                 <div key={t.id} className="rounded-card border border-dark-border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -474,7 +489,7 @@ export default function AdminArena() {
                         <p className="font-semibold text-surface-light">{t.title}</p>
                         {gameTitle && <span className="badge bg-dark-hover text-xs text-surface-light/70">{gameTitle}</span>}
                         <span className={`badge text-xs ${status === 'cancelled' ? 'bg-red-500/15 text-red-400' : status === 'completed' ? 'bg-emerald-500/15 text-emerald-400' : status === 'ongoing' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-aqua/10 text-aqua'}`}>{tournamentStatusLabel(status)}</span>
-                        <span className="badge bg-aqua/10 text-xs text-aqua">{joined}/{t.max_players} joined</span>
+                        <span className="badge bg-aqua/10 text-xs text-aqua">{joined}/{t.max_players} visible · {capacities.actual_slots ?? t.max_players} actual</span>
                       </div>
                       <p className="mt-1 text-xs text-surface-light/50">
                         Entry ৳{formatTournamentMoney(t.entry_fee)} · Prize ৳{formatTournamentMoney(t.prize_pool)} · {t.game_mode}
@@ -537,8 +552,14 @@ export default function AdminArena() {
             <input className="input-field" placeholder="Solo / Duo / Squad" value={String(editing.game_mode || '')} onChange={(e) => setEditing((p) => ({ ...p, game_mode: e.target.value }))} />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-surface-light/60">Max players</label>
+            <label className="mb-1 block text-xs font-medium text-surface-light/60">Visible slots (shown to players)</label>
             <input type="number" min="1" className="input-field" value={String(editing.max_players ?? 16)} onChange={(e) => setEditing((p) => ({ ...p, max_players: e.target.value }))} />
+            <p className="mt-1 text-xs text-surface-light/40">Players see this number and the tournament shows "Full" when it is reached.</p>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-surface-light/60">Actual slots (real capacity, hidden)</label>
+            <input type="number" min="1" className="input-field" value={capacityDraft} onChange={(e) => setCapacityDraft(e.target.value)} />
+            <p className="mt-1 text-xs text-surface-light/40">The backend accepts up to this many. Never shown publicly. Must be ≥ visible slots.</p>
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-surface-light/60">Registration starts</label>
