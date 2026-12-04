@@ -106,9 +106,16 @@ export default function AdminArena() {
     const { data } = await supabase.from('tournaments').select('*').order('created_at', { ascending: false });
     const list = (data as Tournament[]) || [];
     if (list.length > 0) {
-      const { data: counts } = await supabase.rpc('get_tournament_joined_counts', { p_tournament_ids: list.map((t) => t.id) });
+      const [{ data: counts }, { data: caps }] = await Promise.all([
+        supabase.rpc('get_tournament_joined_counts', { p_tournament_ids: list.map((t) => t.id) }),
+        supabase.from('tournament_capacity').select('tournament_id, actual_slots').in('tournament_id', list.map((t) => t.id)),
+      ]);
       const map = new Map<string, number>(((counts as { tournament_id: string; joined_players: number }[]) || []).map((c) => [c.tournament_id, Number(c.joined_players)]));
-      list.forEach((t) => { t.joined_players = map.get(t.id) ?? 0; });
+      const capMap = new Map<string, number>(((caps as { tournament_id: string; actual_slots: number }[]) || []).map((c) => [c.tournament_id, Number(c.actual_slots)]));
+      list.forEach((t) => {
+        t.joined_players = map.get(t.id) ?? 0;
+        (t as Tournament & { actual_slots?: number }).actual_slots = capMap.get(t.id);
+      });
     }
     setTournaments(list);
   }, []);
@@ -480,7 +487,7 @@ export default function AdminArena() {
               const status = getTournamentStatus(t);
               const joined = t.joined_players ?? 0;
               const gameTitle = tGames.find((g) => g.id === t.tournament_game_id)?.title;
-              const capacities = (t as Tournament & { actual_slots?: number });
+              const actual = (t as Tournament & { actual_slots?: number }).actual_slots;
               return (
                 <div key={t.id} className="rounded-card border border-dark-border p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -489,7 +496,7 @@ export default function AdminArena() {
                         <p className="font-semibold text-surface-light">{t.title}</p>
                         {gameTitle && <span className="badge bg-dark-hover text-xs text-surface-light/70">{gameTitle}</span>}
                         <span className={`badge text-xs ${status === 'cancelled' ? 'bg-red-500/15 text-red-400' : status === 'completed' ? 'bg-emerald-500/15 text-emerald-400' : status === 'ongoing' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-aqua/10 text-aqua'}`}>{tournamentStatusLabel(status)}</span>
-                        <span className="badge bg-aqua/10 text-xs text-aqua">{joined}/{t.max_players} visible · {capacities.actual_slots ?? t.max_players} actual</span>
+                        <span className="badge bg-aqua/10 text-xs text-aqua">{joined}/{t.max_players} visible{actual != null && actual !== t.max_players ? ` · ${actual} actual` : ''}</span>
                       </div>
                       <p className="mt-1 text-xs text-surface-light/50">
                         Entry ৳{formatTournamentMoney(t.entry_fee)} · Prize ৳{formatTournamentMoney(t.prize_pool)} · {t.game_mode}
@@ -768,7 +775,7 @@ export default function AdminArena() {
       <ConfirmDialog
         open={!!deleteFor}
         title="Delete tournament"
-        message={`Permanently delete "${deleteFor?.title}"? Only tournaments with no participants can be deleted.`}
+        message={`Permanently delete "${deleteFor?.title}"? This cannot be undone. Completed and cancelled tournaments are deleted without refunds; the wallet money history is always kept.`}
         confirmLabel="Delete"
         danger
         onConfirm={deleteTournament}

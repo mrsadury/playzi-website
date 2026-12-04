@@ -79,8 +79,7 @@ export default function GameTournamentPage() {
       const countMap = new Map<string, number>(
         ((counts as { tournament_id: string; joined_players: number }[]) || []).map((c) => [c.tournament_id, Number(c.joined_players)]),
       );
-      list.forEach((t) => { t.joined_players = countMap.get(t.id) ?? 0; });
-    }
+      list.forEach((t) => { t.joined_players = countMap.get(t.id) ?? 0; });    }
     setGame(tournamentGame);
     setTournaments(list);
     setLoading(false);
@@ -220,7 +219,7 @@ export default function GameTournamentPage() {
         <div className="space-y-5">
           {tournaments.map((tournament) => {
             const status = getTournamentStatus(tournament);
-            const joined = tournament.joined_players ?? 0;
+            const joined = Math.min(tournament.joined_players ?? 0, tournament.max_players);
             const joinedPct = Math.min(100, Math.round((joined / tournament.max_players) * 100));
             return (
               <div key={tournament.id} className="card overflow-hidden">

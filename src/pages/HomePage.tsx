@@ -16,7 +16,6 @@ export default function HomePage() {
   const [featuredGames, setFeaturedGames] = useState<Game[]>([]);
   const [popularGames, setPopularGames] = useState<Game[]>([]);
   const [newGames, setNewGames] = useState<Game[]>([]);
-  const [recentGames, setRecentGames] = useState<Game[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryCounts, setCategoryCounts] = useState<Record<string, number>>({});
   const [newsArticles, setNewsArticles] = useState<NewsArticle[]>([]);
@@ -24,11 +23,10 @@ export default function HomePage() {
 
   useEffect(() => {
     (async () => {
-      const [featuredRes, popularRes, newRes, recentRes, catRes, newsRes] = await Promise.all([
+      const [featuredRes, popularRes, newRes, catRes, newsRes] = await Promise.all([
         supabase.from('games').select('*').eq('published', true).eq('featured', true).order('views', { ascending: false }).limit(5),
         supabase.from('games').select('*').eq('published', true).order('views', { ascending: false }).limit(12),
         supabase.from('games').select('*').eq('published', true).order('created_at', { ascending: false }).limit(12),
-        supabase.from('games').select('*').eq('published', true).order('created_at', { ascending: false }).limit(8),
         supabase.from('categories').select('*').eq('visible', true).order('sort_order', { ascending: true }).limit(12),
         supabase.from('news').select('*').eq('published', true).order('created_at', { ascending: false }).limit(4),
       ]);
@@ -41,7 +39,6 @@ export default function HomePage() {
       setFeaturedGames(featured);
       setPopularGames((popularRes.data as Game[]) || []);
       setNewGames((newRes.data as Game[]) || []);
-      setRecentGames((recentRes.data as Game[]) || []);
       const cats = (catRes.data as Category[]) || [];
       setCategories(cats);
       setNewsArticles((newsRes.data as NewsArticle[]) || []);
@@ -176,8 +173,8 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* Recently Added */}
-      {recentGames.length > 0 && (
+      {/* Recently Added (same newest-first list as New Games, fewer cards) */}
+      {newGames.length > 0 && (
         <section className="mb-10">
           <SectionHeader
             title="Recently Added"
@@ -189,12 +186,12 @@ export default function HomePage() {
               Latest entries
             </span>
           </SectionHeader>
-          <GameGrid games={recentGames} columns={5} />
+          <GameGrid games={newGames.slice(0, 8)} columns={5} />
         </section>
       )}
 
       {/* CTA */}
-      <section className="mb-4 overflow-hidden rounded-2xl border border-dark-border bg-gradient-to-br from-dark-surface via-dark-card to-dark-surface p-8 text-center shadow-elevated sm:p-12">
+      <section className="relative mb-4 overflow-hidden rounded-2xl border border-dark-border bg-gradient-to-br from-dark-surface via-dark-card to-dark-surface p-8 text-center shadow-elevated sm:p-12">
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-aqua/5 via-transparent to-accent/5" />
         <h2 className="relative text-2xl font-extrabold text-surface-light sm:text-3xl">Ready to play?</h2>
         <p className="relative mx-auto mt-2 max-w-lg text-sm text-surface-light/60">
