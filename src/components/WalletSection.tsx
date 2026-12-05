@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine, Bell, Check, Copy, CreditCard, Clock3, Wallet as WalletIcon, XCircle } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Bell, Copy, Clock3, Ticket, Wallet as WalletIcon } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { useWallet } from '@/context/WalletContext';
@@ -38,6 +38,8 @@ export default function WalletSection() {
   const [transactionId, setTransactionId] = useState('');
   const [recipientAccount, setRecipientAccount] = useState('');
   const [accountHolderName, setAccountHolderName] = useState('');
+  const [promoInput, setPromoInput] = useState('');
+  const [redeeming, setRedeeming] = useState(false);
 
   const fetchWalletActivity = useCallback(async () => {
     const [tx, dep, wit, notices] = await Promise.all([
@@ -88,8 +90,30 @@ export default function WalletSection() {
     await Promise.all([refreshWallet(), fetchWalletActivity()]);
   };
 
+  const redeemPromo = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (redeeming) return;
+    setRedeeming(true);
+    const result = await supabase.rpc('redeem_promo_code', { p_code: promoInput.trim() });
+    setRedeeming(false);
+    if (result.error) {
+      const msg = result.error.message || '';
+      const friendly = msg.includes('already used') ? 'You have already used this code.'
+        : msg.includes('expired') ? 'This promo code has expired.'
+        : msg.includes('cancelled') ? 'This promo code has been cancelled.'
+        : msg.includes('limit') ? 'This promo code has reached its redemption limit.'
+        : msg.includes('not active yet') ? 'This promo code is not active yet.'
+        : 'Invalid or invalid-state promo code. Please check and try again.';
+      showToast(friendly, 'error');
+      return;
+    }
+    showToast(`Promo code redeemed — ৳ ${formatCurrency(result.data || 0)} added to your wallet`, 'success');
+    setPromoInput('');
+    await Promise.all([refreshWallet(), fetchWalletActivity()]);
+  };
+
   const statusClass = (status: string) => status === 'completed' || status === 'approved' ? 'bg-green-500/10 text-green-400' : status === 'pending' ? 'bg-gold/10 text-gold' : 'bg-red-500/10 text-red-400';
-  const transactionLabel = (type: string) => ({ deposit: 'Deposit', withdrawal: 'Withdrawal', tournament_fee: 'Tournament Entry Fee', prize_money: 'Prize Money', adjustment: 'Wallet Adjustment' }[type] || type);
+  const transactionLabel = (type: string) => ({ deposit: 'Deposit', withdrawal: 'Withdrawal', tournament_fee: 'Tournament Entry Fee', prize_money: 'Prize Money', adjustment: 'Wallet Adjustment', promo_redemption: 'Promo Code' }[type] || type);
 
   return (
     <section id="wallet" className="scroll-mt-24 space-y-6">
@@ -107,6 +131,22 @@ export default function WalletSection() {
       {(pendingDeposit || pendingWithdrawal || rejectedDeposit) && <div className="card space-y-3 p-5"><h2 className="flex items-center gap-2 font-semibold text-surface-light"><Clock3 className="h-4 w-4 text-gold" /> Request status</h2>{pendingDeposit && <p className="text-sm text-surface-light/70">Deposit of <b className="text-surface-light">৳ {formatCurrency(pendingDeposit.amount)}</b> via {paymentNames[pendingDeposit.payment_method]} is pending. Transaction ID: <span className="font-mono">{pendingDeposit.transaction_id.slice(0, 3)}••••{pendingDeposit.transaction_id.slice(-3)}</span></p>}{pendingWithdrawal && <p className="text-sm text-surface-light/70">Withdrawal of <b className="text-surface-light">৳ {formatCurrency(pendingWithdrawal.amount)}</b> via {paymentNames[pendingWithdrawal.payment_method]} is pending.</p>}{rejectedDeposit && <p className="text-sm text-red-300">Your last deposit was rejected. {rejectedDeposit.rejection_reason || 'You can submit another request after the 24-hour restriction expires.'}</p>}</div>}
 
       <div className="card overflow-hidden"><div className="flex items-center justify-between border-b border-dark-border px-5 py-4"><h2 className="font-semibold text-surface-light">Recent Transactions</h2><span className="text-xs text-surface-light/40">Latest 5</span></div>{loading ? <p className="p-5 text-sm text-surface-light/50">Loading transactions...</p> : transactions.length === 0 ? <p className="p-5 text-sm text-surface-light/50">No wallet transactions yet.</p> : <div className="divide-y divide-dark-border">{transactions.map((item) => <div key={item.id} className="flex items-center gap-3 px-5 py-3"><div className={`flex h-9 w-9 items-center justify-center rounded-full ${item.direction === 'credit' ? 'bg-green-500/10 text-green-400' : 'bg-red-500/10 text-red-400'}`}>{item.direction === 'credit' ? <ArrowDownToLine className="h-4 w-4" /> : <ArrowUpFromLine className="h-4 w-4" />}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-surface-light">{transactionLabel(item.transaction_type)}</p><p className="text-xs text-surface-light/45">{formatDateTime(item.created_at)}</p></div><div className="text-right"><p className={`text-sm font-semibold ${item.direction === 'credit' ? 'text-green-400' : 'text-red-400'}`}>{item.direction === 'credit' ? '+' : '-'} ৳ {formatCurrency(item.amount)}</p><span className={`badge mt-1 ${statusClass(item.status)}`}>{item.status}</span></div></div>)}</div>}</div>
+
+      <form onSubmit={redeemPromo} className="card p-5">
+        <h2 className="mb-3 flex items-center gap-2 font-semibold text-surface-light"><Ticket className="h-4 w-4 text-gold" /> Have a promo code?</h2>
+        <div className="flex gap-2">
+          <input
+            required
+            value={promoInput}
+            onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+            placeholder="Enter promo code"
+            className="input-field font-mono uppercase"
+            maxLength={16}
+          />
+          <button disabled={redeeming} className="btn-primary shrink-0">{redeeming ? 'Redeeming...' : 'Redeem'}</button>
+        </div>
+        <p className="mt-2 text-xs text-surface-light/40">Valid codes add the promo amount to your wallet instantly.</p>
+      </form>
 
       {notifications.length > 0 && <div className="card p-5"><h2 className="mb-3 flex items-center gap-2 font-semibold text-surface-light"><Bell className="h-4 w-4 text-aqua" /> Wallet notifications</h2><div className="space-y-3">{notifications.slice(0, 3).map((notice) => <div key={notice.id} className="flex gap-3 text-sm"><Bell className="mt-0.5 h-4 w-4 shrink-0 text-surface-light/40" /><div><p className="font-medium text-surface-light">{notice.title}</p><p className="text-surface-light/55">{notice.message}</p></div></div>)}</div></div>}
 

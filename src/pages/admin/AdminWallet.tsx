@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle, Clock3, CreditCard, Settings, Wallet as WalletIcon, XCircle } from 'lucide-react';
+import { CheckCircle, Clock3, CreditCard, Settings, Ticket, Wallet as WalletIcon, XCircle, Scale } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 import type { DepositRequest, WithdrawalRequest, WalletSettings } from '@/types';
 import Modal from '@/components/Modal';
+import PromoCodeSection from '@/components/admin/PromoCodeSection';
+import BalanceAdjustSection from '@/components/admin/BalanceAdjustSection';
 
 type QueueItem = { kind: 'deposit' | 'withdrawal'; id: string; amount: number | string; user_id: string; payment_method: 'bkash' | 'nagad'; submitted_at: string; status: string; sender_name?: string; transaction_id?: string; recipient_account?: string; account_holder_name?: string };
 
@@ -72,6 +74,16 @@ export default function AdminWallet() {
       <Queue title="Withdrawal requests" items={withdrawals} loading={loading} onOpen={(item) => openRequest('withdrawal', item)} kind="withdrawal" />
     </div>
     <form onSubmit={saveSettings} className="admin-card p-5"><h2 className="mb-4 flex items-center gap-2 font-semibold text-surface-light"><Settings className="h-4 w-4 text-aqua" /> Wallet settings</h2><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5"><label className="text-sm text-surface-light/70">Merchant number<input required value={merchant} onChange={(e) => setMerchant(e.target.value)} className="input-field mt-1" /></label><label className="text-sm text-surface-light/70">Min deposit<input required type="number" min="1" value={minDeposit} onChange={(e) => setMinDeposit(e.target.value)} className="input-field mt-1" /></label><label className="text-sm text-surface-light/70">Max deposit<input required type="number" min="1" value={maxDeposit} onChange={(e) => setMaxDeposit(e.target.value)} className="input-field mt-1" /></label><label className="text-sm text-surface-light/70">Min withdrawal<input required type="number" min="1" value={minWithdrawal} onChange={(e) => setMinWithdrawal(e.target.value)} className="input-field mt-1" /></label><label className="text-sm text-surface-light/70">Max withdrawal<input required type="number" min="1" value={maxWithdrawal} onChange={(e) => setMaxWithdrawal(e.target.value)} className="input-field mt-1" /></label></div><button disabled={saving || !settings} className="btn-primary mt-4">Save wallet settings</button></form>
+    <div className="mt-8 space-y-10">
+      <section id="promo-codes" className="scroll-mt-20">
+        <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-surface-light"><Ticket className="h-5 w-5 text-gold" /> Promo Code Management</h2>
+        <PromoCodeSection />
+      </section>
+      <section id="balance-adjustment" className="scroll-mt-20">
+        <h2 className="mb-4 flex items-center gap-2 text-lg font-bold text-surface-light"><Scale className="h-5 w-5 text-aqua" /> Balance Adjustment</h2>
+        <BalanceAdjustSection />
+      </section>
+    </div>
     <Modal open={!!selected} onClose={() => { setSelected(null); setReason(''); }} title="Review wallet request" size="sm">{selected && <div className="space-y-4"><div className="rounded-btn bg-dark-surface p-4 text-sm"><p className="font-semibold text-surface-light">{selected.kind === 'deposit' ? 'Deposit' : 'Withdrawal'} · {selected.payment_method === 'bkash' ? 'bKash' : 'Nagad'}</p><p className="mt-2 text-surface-light/70">Amount: <b className="text-surface-light">৳ {formatCurrency(selected.amount)}</b></p><p className="text-surface-light/70">User ID: <span className="font-mono text-xs">{selected.user_id}</span></p><p className="text-surface-light/70">Submitted: {formatDateTime(selected.submitted_at)}</p>{selected.transaction_id && <p className="text-surface-light/70">Transaction ID: <b className="font-mono text-surface-light">{selected.transaction_id}</b></p>}{selected.sender_name && <p className="text-surface-light/70">Sender: {selected.sender_name}</p>}{selected.recipient_account && <p className="text-surface-light/70">Recipient: {selected.recipient_account} · {selected.account_holder_name}</p>}</div><label className="block text-sm text-surface-light/70">Rejection reason (required when rejecting)<textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className="input-field mt-1" /></label><div className="flex justify-end gap-2"><button disabled={saving} onClick={() => review('rejected')} className="btn-danger"><XCircle className="h-4 w-4" /> Reject</button><button disabled={saving} onClick={() => review('approved')} className="btn-primary"><CheckCircle className="h-4 w-4" /> Approve</button></div></div>}</Modal>
   </div>;
 }
