@@ -317,12 +317,24 @@ export default function AdminArena() {
 
   const openParticipants = async (t: Tournament) => {
     setParticipantsFor(t);
-    const { data } = await supabase
+    setParticipants([]);
+    // profiles cannot be embedded here: tournament_registrations.user_id references
+    // auth.users, not profiles, so PostgREST has no FK to join on — fetch separately.
+    const { data, error } = await supabase
       .from('tournament_registrations')
-      .select('*, profiles(username), tournament_results(rank, prize_amount, published, prize_paid)')
+      .select('*, tournament_results(rank, prize_amount, published, prize_paid)')
       .eq('tournament_id', t.id)
       .order('joined_at', { ascending: true });
-    setParticipants((data as unknown as ParticipantRow[]) || []);
+    if (error) {
+      showToast('Failed to load participants', 'error');
+      return;
+    }
+    const rows = (data as unknown as ParticipantRow[]) || [];
+    if (rows.length === 0) return;
+    const userIds = Array.from(new Set(rows.map((r) => r.user_id)));
+    const { data: profs } = await supabase.from('profiles').select('id, username').in('id', userIds);
+    const nameMap = new Map((((profs as { id: string; username: string }[]) || [])).map((p) => [p.id, p.username]));
+    setParticipants(rows.map((r) => ({ ...r, profiles: { username: nameMap.get(r.user_id) } })));
   };
 
   const exportParticipants = () => {
